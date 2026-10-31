@@ -25,6 +25,17 @@ export default function CircuitStage({ data }) {
     };
   });
 
+  // Components that share the same pair of nodes (a parallel branch) would
+  // otherwise be drawn as two identical overlapping lines, with one label
+  // hiding the other. Group by node pair so each one can be bowed apart.
+  const pairKey = (c) => [c.node_a, c.node_b].sort().join('|');
+  const pairCounts = {};
+  components.forEach((c) => {
+    const key = pairKey(c);
+    pairCounts[key] = (pairCounts[key] || 0) + 1;
+  });
+  const pairSeen = {};
+
   return (
     <svg
       width="100%"
@@ -39,34 +50,55 @@ export default function CircuitStage({ data }) {
         const from = nodePositions[c.node_a];
         const to   = nodePositions[c.node_b];
         if (!from || !to) return null;
-        const mx = (from.x + to.x) / 2;
-        const my = (from.y + to.y) / 2;
+
+        const key = pairKey(c);
+        const total = pairCounts[key];
+        const idx = pairSeen[key] || 0;
+        pairSeen[key] = idx + 1;
+
+        // Spread parallel components (same node pair) symmetrically apart
+        // instead of drawing them on top of each other: 0, then +-1 spacing.
+        const spread = total > 1 ? (idx - (total - 1) / 2) * 30 : 0;
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const segLen = Math.hypot(dx, dy) || 1;
+        const px = -dy / segLen;
+        const py = dx / segLen;
+        const bowX = (from.x + to.x) / 2 + px * spread;
+        const bowY = (from.y + to.y) / 2 + py * spread;
+
+        const pathD = spread === 0
+          ? `M ${from.x} ${from.y} L ${to.x} ${to.y}`
+          : `M ${from.x} ${from.y} Q ${bowX} ${bowY} ${to.x} ${to.y}`;
+
         const color = c.type === 'battery' ? 'var(--vec-gravity)' : 'var(--info)';
 
         return (
           <g key={i}>
-            <line
-              x1={from.x} y1={from.y} x2={to.x} y2={to.y}
+            <path
+              d={pathD}
+              fill="none"
               stroke={color} strokeWidth="2"
               strokeDasharray={c.type === 'battery' ? '' : '6,3'}
             />
             {/* Component label */}
             <rect
-              x={mx - 32} y={my - 10}
-              width={64} height={20}
+              x={bowX - 34} y={bowY - 10}
+              width={68} height={20}
               rx="4"
               fill="white"
               stroke={color}
               strokeWidth="1"
             />
             <text
-              x={mx} y={my + 5}
+              x={bowX} y={bowY + 5}
               textAnchor="middle"
               fill={color}
               fontSize="10"
               fontFamily="var(--font-mono)"
               fontWeight="600"
             >
+              {c.label ? `${c.label}: ` : ''}
               {c.type === 'battery'
                 ? `${c.value}V`
                 : `${c.value}Ω`}

@@ -7,11 +7,12 @@ import json
 
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from models.free_body import FreeBodyDiagram
 from models.circuit import Circuit
 from models.state_machine import StateMachine
-from services.gemma import classify_image, extract_diagram, MAX_RETRIES
+from services.gemma import classify_image, extract_diagram, answer_question, MAX_RETRIES
 from services.preprocess import preprocess_image
 
 app = FastAPI(title="Lab Twin API")
@@ -30,9 +31,29 @@ _SCHEMA_MAP = {
 }
 
 
+class ChatRequest(BaseModel):
+    diagram_type: str
+    diagram_data: dict
+    question: str
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.post("/chat")
+async def chat(req: ChatRequest):
+    """AI Tutor follow-up Q&A about an already-extracted diagram."""
+    if not req.question.strip():
+        return {"status": "error", "message": "Question is empty."}
+
+    try:
+        answer = answer_question(req.diagram_type, req.diagram_data, req.question)
+    except Exception as exc:
+        return {"status": "error", "message": f"Chat failed: {exc}"}
+
+    return {"status": "ok", "answer": answer}
 
 
 @app.post("/extract")

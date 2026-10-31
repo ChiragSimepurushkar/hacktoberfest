@@ -11,6 +11,7 @@ from prompts.classify import CLASSIFY_PROMPT, VALID_TYPES
 from prompts.free_body import FREE_BODY_EXTRACTION_PROMPT
 from prompts.circuit import CIRCUIT_EXTRACTION_PROMPT
 from prompts.state_machine import STATE_MACHINE_EXTRACTION_PROMPT
+from prompts.chat import CHAT_PROMPT
 
 load_dotenv()
 
@@ -114,3 +115,30 @@ def extract_diagram(
             lines = lines[:-1]
         text = "\n".join(lines).strip()
     return json.loads(text)
+
+
+def answer_question(diagram_type: str, diagram_data: dict, question: str) -> str:
+    """
+    Answer a student's follow-up question about an already-extracted diagram
+    (the AI Tutor chat). Text-only — no image call needed since the full
+    extracted structure (including the audit block) is already available.
+    """
+    prompt = CHAT_PROMPT.format(
+        diagram_type=diagram_type,
+        diagram_json=json.dumps(diagram_data, indent=2),
+        question=question,
+    )
+
+    client = _get_client()
+    response = client.models.generate_content(
+        model=_MODEL_NAME,
+        contents=[prompt],
+        config=types.GenerateContentConfig(
+            temperature=0.3,
+            max_output_tokens=2048,
+        ),
+    )
+    text = (response.text or "").strip()
+    if not text:
+        raise RuntimeError("Gemma returned an empty response.")
+    return text

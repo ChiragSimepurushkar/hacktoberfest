@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Send, Bot, User, Sparkles, MessageSquare } from 'lucide-react';
+import { useSettingsStore } from '../../store/settings.js';
 
 const SUGGESTED_PROMPTS = {
   circuit: [
@@ -36,6 +37,7 @@ const LOCAL_FALLBACKS = {
 };
 
 export default function TutorChatbot({ diagramType, extractedData }) {
+  const { apiUrl } = useSettingsStore();
   const [messages, setMessages] = useState([
     {
       sender: 'gemma',
@@ -61,7 +63,7 @@ export default function TutorChatbot({ diagramType, extractedData }) {
     setLoading(true);
 
     try {
-      const res = await fetch('/chat', {
+      const res = await fetch(`${apiUrl}/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -71,20 +73,21 @@ export default function TutorChatbot({ diagramType, extractedData }) {
         }),
       });
 
-      if (res.ok) {
-        const json = await res.json();
-        if (json.answer) {
-          setMessages((prev) => [...prev, { sender: 'gemma', text: json.answer }]);
-          setLoading(false);
-          return;
-        }
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.status === 'ok' && json.answer) {
+        setMessages((prev) => [...prev, { sender: 'gemma', text: json.answer }]);
+        setLoading(false);
+        return;
       }
-      throw new Error('API offline');
+      throw new Error(json?.message || `Chat request failed (${res.status})`);
     } catch (err) {
-      // Use intelligent educational fallback
-      const fallback =
+      // Backend unreachable or errored — fall back to a canned answer rather
+      // than leaving the student with nothing, but say so plainly so it's
+      // never mistaken for a real, live answer.
+      const canned =
         LOCAL_FALLBACKS[q] ||
-        `Based on this **${diagramType?.replace('_', ' ')}** diagram, Gemma calculated the solution using deterministic governing equations. For ${q}, review the equilibrium and nodal conditions shown in the analysis cards above!`;
+        `I couldn't reach Gemma just now, so here's a general pointer instead: for "${q}", check the equilibrium/nodal conditions and the audit's detected issues shown in the analysis cards above.`;
+      const fallback = `_(offline — backend unreachable: ${err.message})_\n\n${canned}`;
 
       setTimeout(() => {
         setMessages((prev) => [...prev, { sender: 'gemma', text: fallback }]);
