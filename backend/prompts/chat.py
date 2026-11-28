@@ -17,5 +17,9 @@ state, or component, use the actual numbers from the data. If it asks
 something this data genuinely can't answer, say so plainly rather than
 guessing.
 
+Write in plain conversational text only — no markdown formatting. Do not
+use asterisks for bold, ## headers, dashes for bullet lists, or backticks.
+Spell out formulas in plain words/numbers instead of LaTeX.
+
 Student's question: {question}
 """

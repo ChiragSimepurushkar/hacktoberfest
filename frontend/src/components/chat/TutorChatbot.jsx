@@ -2,6 +2,26 @@ import { useState, useRef, useEffect } from 'react';
 import { Send, Bot, User, Sparkles, MessageSquare } from 'lucide-react';
 import { useSettingsStore } from '../../store/settings.js';
 
+/**
+ * Strips Markdown syntax so chatbot output renders as plain, readable text
+ * instead of raw formatting marks (the backend prompt already asks for
+ * plain text, but this is a safety net for whatever the model still emits).
+ */
+function stripMarkdown(text) {
+  if (typeof text !== 'string') return '';
+  return text
+    .replace(/#{1,6}\s+/gm, '')              // ## headers
+    .replace(/\*\*(.+?)\*\*/gs, '$1')         // **bold**
+    .replace(/\*(.+?)\*/gs, '$1')             // *italic*
+    .replace(/`{1,3}([^`]*)`{1,3}/g, '$1')    // `code` or ```block```
+    .replace(/^\s*[-*+]\s+/gm, '')            // - bullet dashes
+    .replace(/^\s*\d+\.\s+/gm, '')            // 1. numbered lists
+    .replace(/\$\$?[^$]*\$\$?/g, '')          // inline/block LaTeX
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')  // [link text](url) -> text
+    .replace(/\n{3,}/g, '\n\n')               // collapse 3+ blank lines to 2
+    .trim();
+}
+
 const SUGGESTED_PROMPTS = {
   circuit: [
     'Why is Req = 4.4 Ω instead of 12 Ω?',
@@ -44,7 +64,7 @@ export default function TutorChatbot({ diagramType, extractedData, analysisId = 
       : [
           {
             sender: 'gemma',
-            text: `Hello! I am your **Gemma 4 Lab Tutor**. I have analyzed this **${diagramType?.replace('_', ' ')}** diagram. You can ask me any question about the formulas, verify the student's handwritten steps, or explore what happens if values change!`,
+            text: stripMarkdown(`Hello! I am your **Gemma 4 Lab Tutor**. I have analyzed this **${diagramType?.replace('_', ' ')}** diagram. You can ask me any question about the formulas, verify the student's handwritten steps, or explore what happens if values change!`),
           },
         ]
   );
@@ -80,7 +100,7 @@ export default function TutorChatbot({ diagramType, extractedData, analysisId = 
 
       const json = await res.json().catch(() => null);
       if (res.ok && json?.status === 'ok' && json.answer) {
-        setMessages((prev) => [...prev, { sender: 'gemma', text: json.answer }]);
+        setMessages((prev) => [...prev, { sender: 'gemma', text: stripMarkdown(json.answer) }]);
         setLoading(false);
         return;
       }
@@ -92,7 +112,7 @@ export default function TutorChatbot({ diagramType, extractedData, analysisId = 
       const canned =
         LOCAL_FALLBACKS[q] ||
         `I couldn't reach Gemma just now, so here's a general pointer instead: for "${q}", check the equilibrium/nodal conditions and the audit's detected issues shown in the analysis cards above.`;
-      const fallback = `_(offline — backend unreachable: ${err.message})_\n\n${canned}`;
+      const fallback = stripMarkdown(`_(offline — backend unreachable: ${err.message})_\n\n${canned}`);
 
       setTimeout(() => {
         setMessages((prev) => [...prev, { sender: 'gemma', text: fallback }]);
