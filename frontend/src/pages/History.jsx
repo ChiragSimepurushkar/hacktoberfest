@@ -1,11 +1,60 @@
+import { useEffect, useState } from 'react';
 import { Clock, Upload, Trash2, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { listAnalyses, deleteAnalysis } from '../api/client.js';
+import { useSettingsStore } from '../store/settings.js';
 
-// History is stored client-side. This is a placeholder for the idb-keyval implementation.
-// For now, render a friendly empty state.
+const TYPE_LABEL = {
+  free_body:     'Free-body Diagram',
+  circuit:       'Circuit Diagram',
+  state_machine: 'State Machine',
+};
+
+function formatTime(iso) {
+  try {
+    return new Date(iso).toLocaleString(undefined, {
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+}
+
+// Saved server-side (SQLite) — reopening a run re-fetches its extracted
+// data and chat transcript from the backend.
 export default function History() {
-  // TODO: load from IndexedDB using idb-keyval
-  const runs = [];
+  const { apiUrl } = useSettingsStore();
+  const [runs, setRuns]   = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+
+  async function refresh() {
+    setLoading(true);
+    try {
+      const analyses = await listAnalyses(apiUrl);
+      setRuns(analyses.map((a) => ({
+        id: a.id,
+        title: TYPE_LABEL[a.diagram_type] || a.diagram_type,
+        time: formatTime(a.created_at),
+      })));
+      setError(null);
+    } catch (err) {
+      setError(err.message || 'Could not load history.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { refresh(); }, []);
+
+  async function handleDelete(id) {
+    setRuns((prev) => prev.filter((r) => r.id !== id));
+    try {
+      await deleteAnalysis(id, apiUrl);
+    } catch {
+      refresh(); // revert the optimistic removal if the delete failed
+    }
+  }
 
   return (
     <div style={{ padding: '48px 56px 64px', maxWidth: 960, margin: '0 auto' }}>
@@ -15,10 +64,12 @@ export default function History() {
         <p className="body-md">Reopen any previous simulation right from where you left off.</p>
       </div>
 
-      {runs.length === 0 ? (
+      {loading ? null : error ? (
+        <p className="body-sm" style={{ color: 'var(--err)' }}>{error}</p>
+      ) : runs.length === 0 ? (
         <EmptyState />
       ) : (
-        <RunList runs={runs} />
+        <RunList runs={runs} onDelete={handleDelete} />
       )}
     </div>
   );
@@ -61,17 +112,17 @@ function EmptyState() {
   );
 }
 
-function RunList({ runs }) {
+function RunList({ runs, onDelete }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {runs.map((run) => (
-        <RunRow key={run.id} run={run} />
+        <RunRow key={run.id} run={run} onDelete={onDelete} />
       ))}
     </div>
   );
 }
 
-function RunRow({ run }) {
+function RunRow({ run, onDelete }) {
   return (
     <div className="card" style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', gap: 14 }}>
       {run.thumbnail && (
@@ -100,6 +151,7 @@ function RunRow({ run }) {
         type="button"
         aria-label="Delete run"
         style={{ color: 'var(--err)' }}
+        onClick={() => onDelete(run.id)}
       >
         <Trash2 size={14} />
       </button>

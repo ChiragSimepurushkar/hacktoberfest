@@ -6,6 +6,8 @@ import {
   Info, X
 } from 'lucide-react';
 import { useRunStore } from '../store/run.js';
+import { useSettingsStore } from '../store/settings.js';
+import { fetchAnalysis } from '../api/client.js';
 import { compileFreeBody }    from '../engines/freeBodyCompiler.js';
 import { compileCircuit, solveCircuit } from '../engines/circuitCompiler.js';
 import { compileStateMachine } from '../engines/stateMachineCompiler.js';
@@ -39,20 +41,46 @@ function getTypeLabel(type) {
 export default function Simulation() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { diagramType, extractedData } = useRunStore();
+  const { diagramType, extractedData, analysisId, setSuccess } = useRunStore();
+  const { apiUrl } = useSettingsStore();
 
   const [photoOpen, setPhotoOpen]   = useState(false);
   const [params, setParams]         = useState(null);
+  const [loadError, setLoadError]   = useState(null);
   const { imageUrl }                = useRunStore();
 
-  // Load data
+  // Load data — either the just-analyzed run already in the store, or
+  // (when reopened from History with a real id) fetch it from the backend.
   useEffect(() => {
+    if (id && id !== 'current' && id !== analysisId) {
+      fetchAnalysis(id, apiUrl)
+        .then((record) => {
+          const messages = (record.chat_messages || []).map((m) => ({
+            sender: m.role,
+            text: m.content,
+          }));
+          setSuccess(record.diagram_type, record.data, record.id, messages);
+        })
+        .catch((err) => setLoadError(err.message || 'Could not load this analysis.'));
+      return;
+    }
     if (!extractedData) {
       navigate('/');
       return;
     }
     setParams(extractedData);
-  }, [extractedData]);
+  }, [id, extractedData]);
+
+  if (loadError) {
+    return (
+      <div style={{ padding: '80px 40px', textAlign: 'center' }}>
+        <p style={{ color: 'var(--ink-2)' }}>{loadError}</p>
+        <Link to="/history" className="btn btn-primary" style={{ marginTop: 16, display: 'inline-flex' }}>
+          Back to history
+        </Link>
+      </div>
+    );
+  }
 
   if (!diagramType || !extractedData || !params) return null;
 

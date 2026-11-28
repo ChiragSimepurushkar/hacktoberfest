@@ -78,7 +78,7 @@ export default function Analyzing() {
           return;
         }
 
-        setSuccess(result.diagram_type, result.data);
+        setSuccess(result.diagram_type, result.data, result.id || null);
 
         // Short delay then navigate
         await new Promise((r) => setTimeout(r, 350));

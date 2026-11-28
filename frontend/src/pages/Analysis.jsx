@@ -18,7 +18,7 @@ const SOURCE_BADGE = {
 
 export default function Analysis() {
   const { id }     = useParams();
-  const { diagramType, extractedData, imageUrl } = useRunStore();
+  const { diagramType, extractedData, imageUrl, analysisId, chatHistory } = useRunStore();
   const audit      = extractedData?.audit;
 
   if (!audit) {
@@ -146,7 +146,12 @@ export default function Analysis() {
       </Card>
 
       {/* 6. AI Tutor */}
-      <TutorChatbot diagramType={diagramType} extractedData={extractedData} />
+      <TutorChatbot
+        diagramType={diagramType}
+        extractedData={extractedData}
+        analysisId={analysisId}
+        initialMessages={chatHistory}
+      />
     </div>
   );
 }

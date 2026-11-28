@@ -29,6 +29,42 @@ export async function extractFromApi(imageFile, signal, apiUrl = '') {
 }
 
 /**
+ * List saved analyses (most recent first).
+ * @param {string} apiUrl
+ */
+export async function listAnalyses(apiUrl = '') {
+  const response = await fetch(`${apiUrl}/analyses`);
+  if (!response.ok) throw new Error(`Server returned ${response.status}`);
+  const json = await response.json();
+  return json.analyses || [];
+}
+
+/**
+ * Fetch one saved analysis (diagram data + chat transcript) by id.
+ * @param {string} id
+ * @param {string} apiUrl
+ */
+export async function fetchAnalysis(id, apiUrl = '') {
+  const response = await fetch(`${apiUrl}/analyses/${id}`);
+  if (!response.ok) {
+    if (response.status === 404) throw new Error('Analysis not found.');
+    throw new Error(`Server returned ${response.status}`);
+  }
+  return response.json();
+}
+
+/**
+ * Delete a saved analysis.
+ * @param {string} id
+ * @param {string} apiUrl
+ */
+export async function deleteAnalysis(id, apiUrl = '') {
+  const response = await fetch(`${apiUrl}/analyses/${id}`, { method: 'DELETE' });
+  if (!response.ok) throw new Error(`Server returned ${response.status}`);
+  return response.json();
+}
+
+/**
  * Check backend health.
  * @param {string} apiUrl
  * @returns {'online' | 'warming' | 'offline'}

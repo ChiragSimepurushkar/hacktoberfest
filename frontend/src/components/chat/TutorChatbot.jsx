@@ -36,14 +36,18 @@ const LOCAL_FALLBACKS = {
     'Let\'s trace the DFA step-by-step from the initial state **q0**:\n\n- **String "01"**:\n  1. Start at `q0`.\n  2. Read symbol `0`: Transition `q0 --(0)--> q1`.\n  3. Read symbol `1`: Transition `q1 --(1)--> q2`.\n  4. String ends at state `q2`. Since `q2` is marked with a double circle, it is an **accepting state**. Result: **ACCEPTED ✓**!\n\n- **String "00"**:\n  1. Start at `q0`.\n  2. Read symbol `0`: Transition `q0 --(0)--> q1`.\n  3. Read symbol `0`: From `q1`, there is no valid transition on `0`! Automaton halts in a trap/reject state. Result: **REJECTED ✗**!',
 };
 
-export default function TutorChatbot({ diagramType, extractedData }) {
+export default function TutorChatbot({ diagramType, extractedData, analysisId = null, initialMessages = [] }) {
   const { apiUrl } = useSettingsStore();
-  const [messages, setMessages] = useState([
-    {
-      sender: 'gemma',
-      text: `Hello! I am your **Gemma 4 Lab Tutor**. I have analyzed this **${diagramType?.replace('_', ' ')}** diagram. You can ask me any question about the formulas, verify the student's handwritten steps, or explore what happens if values change!`,
-    },
-  ]);
+  const [messages, setMessages] = useState(() =>
+    initialMessages.length > 0
+      ? initialMessages
+      : [
+          {
+            sender: 'gemma',
+            text: `Hello! I am your **Gemma 4 Lab Tutor**. I have analyzed this **${diagramType?.replace('_', ' ')}** diagram. You can ask me any question about the formulas, verify the student's handwritten steps, or explore what happens if values change!`,
+          },
+        ]
+  );
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef(null);
@@ -70,6 +74,7 @@ export default function TutorChatbot({ diagramType, extractedData }) {
           diagram_type: diagramType,
           diagram_data: extractedData,
           question: q,
+          analysis_id: analysisId,
         }),
       });
 

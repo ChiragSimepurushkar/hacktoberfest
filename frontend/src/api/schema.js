@@ -75,6 +75,7 @@ export const ExtractResponseSchema = z.discriminatedUnion('status', [
     status:       z.literal('ok'),
     diagram_type: z.enum(['free_body', 'circuit', 'state_machine']),
     data:         z.union([FreeBodySchema, CircuitSchema, StateMachineSchema]),
+    id:           z.string().optional(),
   }),
   z.object({
     status:  z.literal('unsupported'),

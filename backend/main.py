@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from models.free_body import FreeBodyDiagram
 from models.circuit import Circuit
 from models.state_machine import StateMachine
+from services import db
 from services.gemma import classify_image, extract_diagram, answer_question, MAX_RETRIES
 from services.preprocess import preprocess_image
 
@@ -24,6 +25,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+db.init_db()
+
 _SCHEMA_MAP = {
     "free_body":     FreeBodyDiagram,
     "circuit":       Circuit,
@@ -35,10 +38,31 @@ class ChatRequest(BaseModel):
     diagram_type: str
     diagram_data: dict
     question: str
+    analysis_id: str | None = None
 
 
 @app.get("/health")
 def health():
+    return {"status": "ok"}
+
+
+@app.get("/analyses")
+def list_analyses():
+    return {"status": "ok", "analyses": db.list_analyses()}
+
+
+@app.get("/analyses/{analysis_id}")
+def get_analysis(analysis_id: str):
+    record = db.get_analysis(analysis_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Analysis not found.")
+    return {"status": "ok", **record}
+
+
+@app.delete("/analyses/{analysis_id}")
+def delete_analysis(analysis_id: str):
+    if not db.delete_analysis(analysis_id):
+        raise HTTPException(status_code=404, detail="Analysis not found.")
     return {"status": "ok"}
 
 
@@ -52,6 +76,10 @@ async def chat(req: ChatRequest):
         answer = answer_question(req.diagram_type, req.diagram_data, req.question)
     except Exception as exc:
         return {"status": "error", "message": f"Chat failed: {exc}"}
+
+    if req.analysis_id:
+        db.save_chat_message(req.analysis_id, "user", req.question)
+        db.save_chat_message(req.analysis_id, "gemma", answer)
 
     return {"status": "ok", "answer": answer}
 
@@ -99,10 +127,13 @@ async def extract(image: UploadFile = File(...)):
 
         try:
             validated = model_cls.model_validate(raw)
+            dumped = validated.model_dump(by_alias=True)
+            analysis_id = db.save_analysis(diagram_type, dumped)
             return {
                 "status": "ok",
                 "diagram_type": diagram_type,
-                "data": validated.model_dump(by_alias=True),
+                "data": dumped,
+                "id": analysis_id,
             }
         except Exception as exc:
             last_error = str(exc)
